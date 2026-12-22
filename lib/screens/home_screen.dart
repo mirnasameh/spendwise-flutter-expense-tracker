@@ -1,0 +1,355 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/transaction_model.dart';
+import '../providers/transaction_provider.dart';
+import '../services/transaction_service.dart';
+import '../utils/app_colors.dart';
+import '../utils/app_constants.dart';
+import '../widgets/balance_card.dart';
+import '../widgets/custom_bottom_navbar.dart';
+import '../widgets/expense_chart.dart';
+import '../widgets/transaction_card.dart';
+import 'profile_screen.dart';
+import 'statistics_screen.dart';
+import 'transactions_screen.dart';
+
+/// Main application shell hosting the 4-tab bottom navigation and Home Dashboard.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _currentIndex = 0;
+
+  void _openAddTransaction([TransactionModel? existing]) {
+    Navigator.of(context).pushNamed(
+      AppConstants.routeAddTransaction,
+      arguments: existing,
+    );
+  }
+
+  void _openBudgetScreen() {
+    Navigator.of(context).pushNamed(AppConstants.routeBudget);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      _HomeDashboardTab(
+        onAddTransaction: () => _openAddTransaction(),
+        onEditTransaction: (tx) => _openAddTransaction(tx),
+        onOpenBudget: _openBudgetScreen,
+        onViewAllTransactions: () => setState(() => _currentIndex = 1),
+      ),
+      const TransactionsScreen(),
+      const StatisticsScreen(),
+      ProfileScreen(onOpenBudgets: _openBudgetScreen),
+    ];
+
+    return Scaffold(
+      body: IndexedStack(
+        index: _currentIndex,
+        children: pages,
+      ),
+      bottomNavigationBar: CustomBottomNavbar(
+        currentIndex: _currentIndex,
+        onTabSelected: (index) => setState(() => _currentIndex = index),
+        onAddPressed: () => _openAddTransaction(),
+      ),
+    );
+  }
+}
+
+class _HomeDashboardTab extends StatelessWidget {
+  final VoidCallback onAddTransaction;
+  final ValueChanged<TransactionModel> onEditTransaction;
+  final VoidCallback onOpenBudget;
+  final VoidCallback onViewAllTransactions;
+
+  const _HomeDashboardTab({
+    required this.onAddTransaction,
+    required this.onEditTransaction,
+    required this.onOpenBudget,
+    required this.onViewAllTransactions,
+  });
+
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    TransactionModel tx,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Transaction'),
+        content: Text('Delete "${tx.title}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.expense,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await context.read<TransactionProvider>().deleteTransaction(tx.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<TransactionProvider>(
+      builder: (context, provider, _) {
+        final displayName = provider.userSession.name.isNotEmpty
+            ? provider.userSession.name
+            : 'SpendWise User';
+        final recent = provider.recentTransactions;
+        final monthEntries = provider.getExpenseDistribution(
+          period: StatsPeriod.thisMonth,
+        );
+
+        return Scaffold(
+          appBar: AppBar(
+            toolbarHeight: 68,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${_greeting()},',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                        fontSize: 12.5,
+                      ),
+                ),
+                Text(
+                  displayName,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ],
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'Monthly Budget',
+                onPressed: onOpenBudget,
+                icon: const Icon(Icons.savings_outlined),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          body: RefreshIndicator(
+            onRefresh: provider.loadAll,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                AppConstants.paddingMD,
+                AppConstants.paddingSM,
+                AppConstants.paddingMD,
+                AppConstants.paddingLG,
+              ),
+              children: [
+                BalanceCard(
+                  totalIncome: provider.totalIncome,
+                  totalExpenses: provider.totalExpenses,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: onAddTransaction,
+                        icon: const Icon(Icons.add_rounded, size: 20),
+                        label: const Text('Add Transaction'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onOpenBudget,
+                        icon: const Icon(
+                          Icons.pie_chart_outline_rounded,
+                          size: 19,
+                        ),
+                        label: const Text('Monthly Budget'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                _SectionHeader(
+                  title: 'Current Monthly Budget',
+                  actionLabel: 'Manage',
+                  onAction: onOpenBudget,
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  child: InkWell(
+                    onTap: onOpenBudget,
+                    borderRadius: BorderRadius.circular(AppConstants.radiusLG),
+                    child: const Padding(
+                      padding: EdgeInsets.all(AppConstants.paddingMD),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.track_changes_rounded,
+                            color: AppColors.primary,
+                            size: 28,
+                          ),
+                          SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'No monthly budget set',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Tap to set a spending limit and monitor your progress.',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                const _SectionHeader(title: 'Spending Overview'),
+                const SizedBox(height: 10),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppConstants.paddingMD),
+                    child: ExpenseChart(
+                      entries: monthEntries,
+                      height: 185,
+                      emptyMessage:
+                          'Add expenses this month to see your spending breakdown.',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                _SectionHeader(
+                  title: 'Recent Transactions',
+                  actionLabel: 'See All',
+                  onAction: onViewAllTransactions,
+                ),
+                const SizedBox(height: 10),
+                if (recent.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 28,
+                        horizontal: 16,
+                      ),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.receipt_long_outlined,
+                            size: 36,
+                            color: AppColors.muted,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'No transactions yet',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Tap the + button to record your first income or expense.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  Column(
+                    children: recent.map((tx) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: TransactionCard(
+                          title: tx.title,
+                          category: tx.category,
+                          amount: tx.amount,
+                          date: tx.date,
+                          isIncome: tx.isIncome,
+                          description: tx.description,
+                          onTap: () => onEditTransaction(tx),
+                          onDelete: () => _confirmDelete(context, tx),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  const _SectionHeader({
+    required this.title,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        if (actionLabel != null && onAction != null)
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(actionLabel!),
+          ),
+      ],
+    );
+  }
+}

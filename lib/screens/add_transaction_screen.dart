@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/category_model.dart';
 import '../models/transaction_model.dart';
 import '../providers/transaction_provider.dart';
+import '../services/notification_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_constants.dart';
 import '../widgets/category_item.dart';
@@ -117,15 +118,30 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     setState(() => _isSaving = false);
 
     if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isEditing
-                ? 'Transaction updated successfully.'
-                : 'Transaction saved successfully.',
+      final triggeredAlerts = provider.consumeLastTriggeredAlerts();
+      final messenger = ScaffoldMessenger.of(context);
+      if (triggeredAlerts.isNotEmpty) {
+        final topAlert = triggeredAlerts.first;
+        messenger.showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 4),
+            backgroundColor: topAlert.severity == AlertSeverity.exceeded
+                ? AppColors.expense
+                : AppColors.warning,
+            content: Text('${topAlert.title}: ${topAlert.message}'),
           ),
-        ),
-      );
+        );
+      } else {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              _isEditing
+                  ? 'Transaction updated successfully.'
+                  : 'Transaction saved successfully.',
+            ),
+          ),
+        );
+      }
       Navigator.of(context).pop(true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(

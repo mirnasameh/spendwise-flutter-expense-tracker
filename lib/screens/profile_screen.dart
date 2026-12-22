@@ -155,6 +155,42 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const Divider(indent: 64),
                 ListTile(
+                  leading: const _ProfileIconBox(
+                    icon: Icons.notifications_active_outlined,
+                    color: AppColors.warning,
+                  ),
+                  title: const Text(
+                    'Spending Alerts',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    provider.alerts.isEmpty
+                        ? 'Active for 80% warning & 100% budget limits'
+                        : '${provider.alerts.length} alert(s) triggered this session',
+                  ),
+                  trailing: provider.unreadAlertCount > 0
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.expenseLight,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '${provider.unreadAlertCount} new',
+                            style: const TextStyle(
+                              color: AppColors.expense,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+                const Divider(indent: 64),
+                ListTile(
                   leading: _ProfileIconBox(
                     icon: Icons.info_outline_rounded,
                     color: AppColors.secondary,

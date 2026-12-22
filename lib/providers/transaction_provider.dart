@@ -4,28 +4,41 @@ import '../models/budget_model.dart';
 import '../models/transaction_model.dart';
 import '../services/budget_service.dart';
 import '../services/local_storage_service.dart';
+import '../services/notification_service.dart';
 import '../services/transaction_service.dart';
 import '../utils/app_constants.dart';
 import '../widgets/expense_chart.dart';
 
-/// Central application state provider for transactions, budgets, and local user session.
+/// Central application state provider for transactions, budgets, alerts, and local session.
 class TransactionProvider extends ChangeNotifier {
   final TransactionService _transactionService;
   final BudgetService _budgetService;
+  final NotificationService _notificationService;
   final LocalStorageService _storageService;
 
   TransactionProvider({
     TransactionService? transactionService,
     BudgetService? budgetService,
+    NotificationService? notificationService,
     LocalStorageService? storageService,
   })  : _storageService = storageService ?? LocalStorageService(),
         _transactionService = transactionService ??
             TransactionService(storage: storageService ?? LocalStorageService()),
         _budgetService = budgetService ??
-            BudgetService(storage: storageService ?? LocalStorageService());
+            BudgetService(storage: storageService ?? LocalStorageService()),
+        _notificationService = notificationService ??
+            NotificationService(
+              storage: storageService ?? LocalStorageService(),
+              budgetService: budgetService ??
+                  BudgetService(
+                    storage: storageService ?? LocalStorageService(),
+                  ),
+            );
 
   List<TransactionModel> _transactions = [];
   List<BudgetModel> _budgets = [];
+  final List<SpendingAlert> _alerts = [];
+  List<SpendingAlert> _lastTriggeredAlerts = [];
   LocalUserSession _userSession = LocalUserSession.empty;
   DateTime _selectedBudgetMonth = DateTime(
     DateTime.now().year,
@@ -34,9 +47,19 @@ class TransactionProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _initialized = false;
   String? _errorMessage;
+  int _idCounter = 0;
+
+  String _generateId(String prefix) {
+    _idCounter += 1;
+    return '${prefix}_${DateTime.now().microsecondsSinceEpoch}_$_idCounter';
+  }
 
   List<TransactionModel> get transactions => List.unmodifiable(_transactions);
   List<BudgetModel> get budgets => List.unmodifiable(_budgets);
+  List<SpendingAlert> get alerts => List.unmodifiable(_alerts);
+  List<SpendingAlert> get lastTriggeredAlerts =>
+      List.unmodifiable(_lastTriggeredAlerts);
+  int get unreadAlertCount => _alerts.where((a) => !a.isRead).length;
   LocalUserSession get userSession => _userSession;
   DateTime get selectedBudgetMonth => _selectedBudgetMonth;
   bool get isLoading => _isLoading;
@@ -70,6 +93,7 @@ class TransactionProvider extends ChangeNotifier {
       _budgets = await _budgetService.getAllBudgets();
       _userSession = await _storageService.readUserSession();
       _initialized = true;
+      await _evaluateAlertsForMonth(DateTime.now());
     } catch (_) {
       _errorMessage = 'Failed to load local financial data.';
     } finally {
@@ -90,9 +114,10 @@ class TransactionProvider extends ChangeNotifier {
   }) async {
     try {
       _errorMessage = null;
+      _lastTriggeredAlerts = [];
       final now = DateTime.now();
       final transaction = TransactionModel(
-        id: 'tx_${now.microsecondsSinceEpoch}',
+        id: _generateId('tx'),
         title: title.trim(),
         amount: amount,
         type: type,
@@ -104,6 +129,9 @@ class TransactionProvider extends ChangeNotifier {
         updatedAt: now,
       );
       _transactions = await _transactionService.addTransaction(transaction);
+      if (transaction.isExpense) {
+        await _evaluateAlertsForMonth(date);
+      }
       notifyListeners();
       return true;
     } catch (_) {
@@ -116,8 +144,12 @@ class TransactionProvider extends ChangeNotifier {
   Future<bool> updateTransaction(TransactionModel updated) async {
     try {
       _errorMessage = null;
+      _lastTriggeredAlerts = [];
       final timestamped = updated.copyWith(updatedAt: DateTime.now());
       _transactions = await _transactionService.updateTransaction(timestamped);
+      if (timestamped.isExpense) {
+        await _evaluateAlertsForMonth(timestamped.date);
+      }
       notifyListeners();
       return true;
     } catch (_) {
@@ -155,16 +187,23 @@ class TransactionProvider extends ChangeNotifier {
   }) async {
     try {
       _errorMessage = null;
+      _lastTriggeredAlerts = [];
       final now = DateTime.now();
+      final monthKey = AppConstants.getMonthKey(month);
       final budget = BudgetModel(
-        id: id ?? 'bdg_${now.microsecondsSinceEpoch}',
-        monthKey: AppConstants.getMonthKey(month),
+        id: id ?? _generateId('bdg'),
+        monthKey: monthKey,
         limitAmount: limitAmount,
         categoryId: categoryId,
         createdAt: now,
         updatedAt: now,
       );
       _budgets = await _budgetService.saveBudget(budget);
+      await _notificationService.resetAlertsForBudget(
+        monthKey: monthKey,
+        categoryId: categoryId,
+      );
+      await _evaluateAlertsForMonth(month);
       notifyListeners();
       return true;
     } catch (_) {
@@ -177,7 +216,20 @@ class TransactionProvider extends ChangeNotifier {
   Future<bool> deleteBudget(String id) async {
     try {
       _errorMessage = null;
+      BudgetModel? target;
+      for (final b in _budgets) {
+        if (b.id == id) {
+          target = b;
+          break;
+        }
+      }
       _budgets = await _budgetService.deleteBudget(id);
+      if (target != null) {
+        await _notificationService.resetAlertsForBudget(
+          monthKey: target.monthKey,
+          categoryId: target.categoryId,
+        );
+      }
       notifyListeners();
       return true;
     } catch (_) {
@@ -201,6 +253,38 @@ class TransactionProvider extends ChangeNotifier {
       transactions: _transactions,
       month: month ?? _selectedBudgetMonth,
     );
+  }
+
+  // Spending Alert Operations
+
+  Future<void> _evaluateAlertsForMonth(DateTime month) async {
+    final newAlerts = await _notificationService.evaluateSpendingAlerts(
+      budgets: _budgets,
+      transactions: _transactions,
+      month: month,
+    );
+    if (newAlerts.isNotEmpty) {
+      _alerts.insertAll(0, newAlerts);
+      _lastTriggeredAlerts = newAlerts;
+    }
+  }
+
+  List<SpendingAlert> consumeLastTriggeredAlerts() {
+    final copy = List<SpendingAlert>.from(_lastTriggeredAlerts);
+    _lastTriggeredAlerts = [];
+    return copy;
+  }
+
+  void markAllAlertsRead() {
+    for (int i = 0; i < _alerts.length; i++) {
+      _alerts[i] = _alerts[i].copyWith(isRead: true);
+    }
+    notifyListeners();
+  }
+
+  void clearAlerts() {
+    _alerts.clear();
+    notifyListeners();
   }
 
   // Filtering & Statistics

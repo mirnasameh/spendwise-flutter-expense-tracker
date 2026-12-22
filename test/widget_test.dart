@@ -425,4 +425,83 @@ void main() {
       expect(provider.consumeLastTriggeredAlerts(), isEmpty);
     });
   });
+
+  group('Phase 7 - End-to-End UI Flows', () {
+    testWidgets('Add transaction via UI updates Home, Transactions, and Statistics',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const SpendWiseApp(initialRoute: AppConstants.routeMain),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Add Transaction screen from central + button
+      await tester.tap(find.byIcon(Icons.add_rounded).last);
+      await tester.pumpAndSettle();
+
+      // Enter expense amount & title
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Amount'),
+        '125.00',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Title'),
+        'Weekly Groceries',
+      );
+
+      // Scroll to Save button and tap
+      await tester.scrollUntilVisible(
+        find.text('Save Transaction'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Save Transaction'));
+      await tester.pumpAndSettle();
+
+      // Verify HomeScreen shows updated expense & recent transaction
+      expect(find.text('-\$125.00'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('Weekly Groceries'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Weekly Groceries'), findsOneWidget);
+
+      // Switch to Transactions tab and verify item appears
+      await tester.tap(find.text('Transactions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Weekly Groceries'), findsWidgets);
+
+      // Switch to Statistics tab and verify charts render without error
+      await tester.tap(find.text('Statistics'));
+      await tester.pumpAndSettle();
+      expect(find.text('Income vs. Expenses'), findsOneWidget);
+      await tester.drag(find.text('Income vs. Expenses'), const Offset(0, -350));
+      await tester.pumpAndSettle();
+      expect(find.text('Expense Distribution by Category'), findsOneWidget);
+    });
+
+    testWidgets('BudgetScreen and Alerts sheet open cleanly from Home',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const SpendWiseApp(initialRoute: AppConstants.routeMain),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Alerts sheet
+      await tester.tap(find.byTooltip('Spending Alerts'));
+      await tester.pumpAndSettle();
+      expect(find.text('Spending Alerts'), findsOneWidget);
+      expect(find.text('No spending alerts right now'), findsOneWidget);
+
+      // Close sheet
+      Navigator.of(tester.element(find.text('Spending Alerts'))).pop();
+      await tester.pumpAndSettle();
+
+      // Open BudgetScreen
+      await tester.tap(find.byTooltip('Monthly Budget'));
+      await tester.pumpAndSettle();
+      expect(find.text('Overall Monthly Budget'), findsOneWidget);
+      expect(find.text('Category Budgets'), findsOneWidget);
+    });
+  });
 }

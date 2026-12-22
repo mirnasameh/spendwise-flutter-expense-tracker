@@ -1,17 +1,59 @@
-# spendwise
+# SpendWise – Personal Expense Tracker
 
-A new Flutter project.
+A modern, clean, local-first personal finance mobile application built with **Flutter** and **Dart**.
+
+## Features
+
+- **Home Dashboard**: Real-time Total Balance (`Total Income - Total Expenses`), Income & Expense summary, Current Monthly Budget progress, Spending Overview donut chart, Spending Alerts bell, and Recent Transactions.
+- **Income & Expense Management**: Add, edit, and delete transactions with form validation, predefined categories (with icons and colors), date picker, optional notes, search, and type filtering.
+- **Monthly & Category Budgets**: Set overall monthly spending limits and category-specific budgets, switch months, monitor usage via progress bars, and view visual warnings at 80% and 100%+.
+- **Charts & Statistics (`fl_chart`)**: Income vs. Expenses bar chart, Expense Distribution by category donut chart, 6-month Monthly Spending Trends line chart, Financial Summary (Net Cash Flow & Savings Rate), and Most Expensive Categories — filterable by **This Week**, **This Month**, **Last Month**, and **This Year**.
+- **In-App Spending Alerts**: Local threshold alerts at 80% warning and 100% exceeded for overall and category budgets, with persistent deduplication per budget/month/threshold.
+- **Local Persistence**: All transactions, budgets, alert keys, and temporary local user sessions are persisted via `SharedPreferences` behind `LocalStorageService` (zero Firebase/backend dependencies in this stage).
+
+## Project Structure
+
+```text
+lib/
+  main.dart
+  models/
+    budget_model.dart
+    category_model.dart
+    transaction_model.dart
+  providers/
+    transaction_provider.dart
+  screens/
+    add_transaction_screen.dart
+    budget_screen.dart
+    home_screen.dart
+    login_screen.dart
+    profile_screen.dart
+    register_screen.dart
+    splash_screen.dart
+    statistics_screen.dart
+    transactions_screen.dart
+  services/
+    budget_service.dart
+    local_storage_service.dart
+    notification_service.dart
+    transaction_service.dart
+  utils/
+    app_colors.dart
+    app_constants.dart
+    app_theme.dart
+  widgets/
+    balance_card.dart
+    category_item.dart
+    custom_bottom_navbar.dart
+    expense_chart.dart
+    transaction_card.dart
+```
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+```

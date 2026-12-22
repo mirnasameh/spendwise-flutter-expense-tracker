@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:spendwise/main.dart';
+import 'package:spendwise/models/transaction_model.dart';
+import 'package:spendwise/providers/transaction_provider.dart';
+import 'package:spendwise/utils/app_constants.dart';
+import 'package:spendwise/widgets/balance_card.dart';
+import 'package:spendwise/widgets/category_item.dart';
+import 'package:spendwise/widgets/custom_bottom_navbar.dart';
+import 'package:spendwise/widgets/expense_chart.dart';
+import 'package:spendwise/widgets/transaction_card.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  group('Phase 1 - Reusable Widgets', () {
+    testWidgets('BalanceCard calculates Total Balance = Income - Expenses',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: BalanceCard(
+              totalIncome: 5000.00,
+              totalExpenses: 1750.50,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('\$3,249.50'), findsOneWidget);
+      expect(find.text('\$5,000.00'), findsOneWidget);
+      expect(find.text('\$1,750.50'), findsOneWidget);
+      expect(find.text('Healthy'), findsOneWidget);
+    });
+
+    testWidgets('TransactionCard renders income and expense formatting',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                TransactionCard(
+                  title: 'Monthly Salary',
+                  category: AppConstants.incomeCategories.first,
+                  amount: 4200.00,
+                  date: DateTime(2026, 12, 1),
+                  isIncome: true,
+                ),
+                TransactionCard(
+                  title: 'Grocery Store',
+                  category: AppConstants.expenseCategories.first,
+                  amount: 85.40,
+                  date: DateTime(2026, 12, 2),
+                  isIncome: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Monthly Salary'), findsOneWidget);
+      expect(find.text('+\$4,200.00'), findsOneWidget);
+      expect(find.text('Grocery Store'), findsOneWidget);
+      expect(find.text('-\$85.40'), findsOneWidget);
+    });
+
+    testWidgets('CategoryItem responds to taps', (WidgetTester tester) async {
+      var tapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CategoryItem(
+              category: AppConstants.expenseCategories.first,
+              isSelected: false,
+              onTap: () => tapped = true,
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Food'));
+      expect(tapped, isTrue);
+    });
+
+    testWidgets('ExpenseChart displays empty state when no entries provided',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ExpenseChart(entries: []),
+          ),
+        ),
+      );
+
+      expect(find.text('No expense data available yet.'), findsOneWidget);
+    });
+
+    testWidgets('CustomBottomNavbar triggers tab and add callbacks',
+        (WidgetTester tester) async {
+      int selectedTab = 0;
+      bool addPressed = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: CustomBottomNavbar(
+              currentIndex: selectedTab,
+              onTabSelected: (index) => selectedTab = index,
+              onAddPressed: () => addPressed = true,
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Statistics'));
+      expect(selectedTab, 2);
+
+      await tester.tap(find.byIcon(Icons.add_rounded));
+      expect(addPressed, isTrue);
+    });
+  });
+
+  group('Phase 2 - UI and Navigation', () {
+    testWidgets('LoginScreen validates and navigates to Register and Home',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const SpendWiseApp(initialRoute: AppConstants.routeLogin),
+      );
+
+      expect(find.text('Welcome Back'), findsOneWidget);
+
+      await tester.tap(find.text('Create Account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Join SpendWise'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Continue with Local Profile'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Total Balance'), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Transactions'), findsOneWidget);
+      expect(find.text('Statistics'), findsOneWidget);
+      expect(find.text('Profile'), findsOneWidget);
+    });
+
+    testWidgets('HomeScreen navigates across tabs, Add Transaction, and Budget',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const SpendWiseApp(initialRoute: AppConstants.routeMain),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Transactions'));
+      await tester.pumpAndSettle();
+      expect(find.text('No transactions found'), findsOneWidget);
+
+      await tester.tap(find.text('Statistics'));
+      await tester.pumpAndSettle();
+      expect(find.text('This Month'), findsOneWidget);
+
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      expect(find.text('Monthly Budgets'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.add_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Add Transaction'), findsOneWidget);
+    });
+  });
+
+  group('Phase 3 - Transaction Management & Persistence', () {
+    test('Add, update, delete, and persist transactions locally', () async {
+      final provider = TransactionProvider();
+      await provider.initialize();
+
+      final addedIncome = await provider.addTransaction(
+        title: 'Monthly Salary',
+        amount: 3500.00,
+        type: TransactionType.income,
+        categoryId: 'inc_salary',
+        date: DateTime(2026, 12, 1),
+      );
+      final addedExpense = await provider.addTransaction(
+        title: 'Supermarket',
+        amount: 250.50,
+        type: TransactionType.expense,
+        categoryId: 'exp_food',
+        date: DateTime(2026, 12, 5),
+        description: 'Weekly groceries',
+      );
+
+      expect(addedIncome, isTrue);
+      expect(addedExpense, isTrue);
+      expect(provider.transactions.length, 2);
+      expect(provider.totalIncome, 3500.00);
+      expect(provider.totalExpenses, 250.50);
+      expect(provider.totalBalance, 3249.50);
+
+      // Reload a fresh provider instance to verify local persistence
+      final reloaded = TransactionProvider();
+      await reloaded.initialize();
+      expect(reloaded.transactions.length, 2);
+      expect(reloaded.totalBalance, 3249.50);
+
+      // Edit transaction
+      final expense = reloaded.transactions.firstWhere((t) => t.isExpense);
+      await reloaded.updateTransaction(expense.copyWith(amount: 300.00));
+      expect(reloaded.totalExpenses, 300.00);
+      expect(reloaded.totalBalance, 3200.00);
+
+      // Delete transaction
+      await reloaded.deleteTransaction(expense.id);
+      expect(reloaded.transactions.length, 1);
+      expect(reloaded.totalExpenses, 0.0);
+      expect(reloaded.totalBalance, 3500.00);
+    });
+  });
+}

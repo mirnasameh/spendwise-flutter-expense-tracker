@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spendwise/main.dart';
 import 'package:spendwise/models/transaction_model.dart';
 import 'package:spendwise/providers/transaction_provider.dart';
+import 'package:spendwise/services/transaction_service.dart';
 import 'package:spendwise/utils/app_constants.dart';
 import 'package:spendwise/widgets/balance_card.dart';
 import 'package:spendwise/widgets/category_item.dart';
@@ -286,6 +287,77 @@ void main() {
       expect(reloaded.budgets.length, 2);
       await reloaded.deleteBudget(updatedCat.budget.id);
       expect(reloaded.budgets.length, 1);
+    });
+  });
+
+  group('Phase 5 - Statistics & Period Filtering', () {
+    test('Filters transactions by period and computes category rankings',
+        () async {
+      final provider = TransactionProvider();
+      await provider.initialize();
+      final refDate = DateTime(2026, 12, 22);
+
+      await provider.addTransaction(
+        title: 'Dec Salary',
+        amount: 4000,
+        type: TransactionType.income,
+        categoryId: 'inc_salary',
+        date: DateTime(2026, 12, 1),
+      );
+      await provider.addTransaction(
+        title: 'Dec Groceries',
+        amount: 450,
+        type: TransactionType.expense,
+        categoryId: 'exp_food',
+        date: DateTime(2026, 12, 21),
+      );
+      await provider.addTransaction(
+        title: 'Dec Electricity',
+        amount: 150,
+        type: TransactionType.expense,
+        categoryId: 'exp_bills',
+        date: DateTime(2026, 12, 10),
+      );
+      await provider.addTransaction(
+        title: 'Nov Flight',
+        amount: 800,
+        type: TransactionType.expense,
+        categoryId: 'exp_transportation',
+        date: DateTime(2026, 11, 15),
+      );
+
+      expect(
+        provider.getIncomeForPeriod(StatsPeriod.thisMonth, referenceDate: refDate),
+        4000,
+      );
+      expect(
+        provider.getExpensesForPeriod(StatsPeriod.thisMonth, referenceDate: refDate),
+        600,
+      );
+      expect(
+        provider.getExpensesForPeriod(StatsPeriod.lastMonth, referenceDate: refDate),
+        800,
+      );
+      expect(
+        provider.getExpensesForPeriod(StatsPeriod.thisYear, referenceDate: refDate),
+        1400,
+      );
+
+      final ranked = provider.getExpenseDistribution(
+        period: StatsPeriod.thisMonth,
+        referenceDate: refDate,
+      );
+      expect(ranked.length, 2);
+      expect(ranked.first.category.name, 'Food');
+      expect(ranked.first.amount, 450);
+
+      final monthlySeries = provider.getMonthlyExpenseSeries(
+        monthCount: 6,
+        referenceDate: refDate,
+      );
+      expect(monthlySeries.length, 6);
+      expect(monthlySeries.last.value, 600);
+      expect(monthlySeries[4].value, 800);
     });
   });
 }

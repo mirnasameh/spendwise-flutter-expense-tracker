@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/transaction_model.dart';
 import '../providers/transaction_provider.dart';
+import '../services/notification_service.dart';
 import '../services/transaction_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_constants.dart';
@@ -112,6 +113,146 @@ class _HomeDashboardTab extends StatelessWidget {
     await context.read<TransactionProvider>().deleteTransaction(tx.id);
   }
 
+  void _showAlertsSheet(BuildContext context) {
+    final provider = context.read<TransactionProvider>();
+    provider.markAllAlertsRead();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return Consumer<TransactionProvider>(
+          builder: (context, p, _) {
+            final alerts = p.alerts;
+            return Padding(
+              padding: const EdgeInsets.all(AppConstants.paddingLG),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Spending Alerts',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      if (alerts.isNotEmpty)
+                        TextButton(
+                          onPressed: () {
+                            p.clearAlerts();
+                            Navigator.of(context).pop();
+                          },
+                          child: const Text('Clear All'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (alerts.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.notifications_none_rounded,
+                            size: 40,
+                            color: AppColors.muted,
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'No spending alerts right now',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'You will be notified when spending reaches 80% or exceeds a budget.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: alerts.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final alert = alerts[index];
+                          final isExceeded =
+                              alert.severity == AlertSeverity.exceeded;
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: isExceeded
+                                  ? AppColors.expenseLight
+                                  : AppColors.warningLight,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  isExceeded
+                                      ? Icons.error_outline_rounded
+                                      : Icons.warning_amber_rounded,
+                                  color: isExceeded
+                                      ? AppColors.expense
+                                      : AppColors.warning,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        alert.title,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                          color: isExceeded
+                                              ? AppColors.expense
+                                              : AppColors.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        alert.message,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<TransactionProvider>(
@@ -146,6 +287,16 @@ class _HomeDashboardTab extends StatelessWidget {
               ],
             ),
             actions: [
+              IconButton(
+                tooltip: 'Spending Alerts',
+                onPressed: () => _showAlertsSheet(context),
+                icon: Badge(
+                  isLabelVisible: provider.unreadAlertCount > 0,
+                  label: Text('${provider.unreadAlertCount}'),
+                  backgroundColor: AppColors.expense,
+                  child: const Icon(Icons.notifications_outlined),
+                ),
+              ),
               IconButton(
                 tooltip: 'Monthly Budget',
                 onPressed: onOpenBudget,

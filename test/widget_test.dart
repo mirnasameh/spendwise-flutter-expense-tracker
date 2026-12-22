@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spendwise/main.dart';
 import 'package:spendwise/models/transaction_model.dart';
 import 'package:spendwise/providers/transaction_provider.dart';
+import 'package:spendwise/services/notification_service.dart';
 import 'package:spendwise/services/transaction_service.dart';
 import 'package:spendwise/utils/app_constants.dart';
 import 'package:spendwise/widgets/balance_card.dart';
@@ -358,6 +359,70 @@ void main() {
       expect(monthlySeries.length, 6);
       expect(monthlySeries.last.value, 600);
       expect(monthlySeries[4].value, 800);
+    });
+  });
+
+  group('Phase 6 - Spending Alerts & Deduplication', () {
+    test('Triggers 80% warning and 100% exceeded alerts without duplicates',
+        () async {
+      final provider = TransactionProvider();
+      await provider.initialize();
+      final dec2026 = DateTime(2026, 12, 1);
+
+      await provider.saveBudget(month: dec2026, limitAmount: 1000.00);
+      await provider.saveBudget(
+        month: dec2026,
+        limitAmount: 200.00,
+        categoryId: 'exp_food',
+      );
+
+      // Reach 80% of monthly budget (800 / 1000)
+      await provider.addTransaction(
+        title: 'Rent',
+        amount: 800.00,
+        type: TransactionType.expense,
+        categoryId: 'exp_bills',
+        date: DateTime(2026, 12, 5),
+      );
+
+      final firstAlerts = provider.consumeLastTriggeredAlerts();
+      expect(firstAlerts.length, 1);
+      expect(firstAlerts.first.severity, AlertSeverity.warning);
+
+      // Adding another small expense staying under 100% should NOT duplicate the 80% warning
+      await provider.addTransaction(
+        title: 'Coffee',
+        amount: 50.00,
+        type: TransactionType.expense,
+        categoryId: 'exp_food',
+        date: DateTime(2026, 12, 6),
+      );
+      expect(provider.consumeLastTriggeredAlerts(), isEmpty);
+
+      // Exceed both overall monthly budget (1050 / 1000) and Food budget (250 / 200)
+      await provider.addTransaction(
+        title: 'Big Grocery Run',
+        amount: 200.00,
+        type: TransactionType.expense,
+        categoryId: 'exp_food',
+        date: DateTime(2026, 12, 7),
+      );
+      final exceededAlerts = provider.consumeLastTriggeredAlerts();
+      expect(exceededAlerts.length, 2);
+      expect(
+        exceededAlerts.every((a) => a.severity == AlertSeverity.exceeded),
+        isTrue,
+      );
+
+      // Another expense should NOT duplicate the exceeded alerts
+      await provider.addTransaction(
+        title: 'Snack',
+        amount: 10.00,
+        type: TransactionType.expense,
+        categoryId: 'exp_food',
+        date: DateTime(2026, 12, 8),
+      );
+      expect(provider.consumeLastTriggeredAlerts(), isEmpty);
     });
   });
 }

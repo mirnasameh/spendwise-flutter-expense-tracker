@@ -1,0 +1,38 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "SpendWise (Chrome)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "chrome",
+      "env": {
+        "TEMP": "${workspaceFolder}\\.flutter_tmp",
+        "TMP": "${workspaceFolder}\\.flutter_tmp"
+      }
+    },
+    {
+      "name": "SpendWise (Edge)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "edge",
+      "env": {
+        "TEMP": "${workspaceFolder}\\.flutter_tmp",
+        "TMP": "${workspaceFolder}\\.flutter_tmp"
+      }
+    },
+    {
+      "name": "SpendWise (Windows Desktop)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "windows",
+      "env": {
+        "TEMP": "${workspaceFolder}\\.flutter_tmp",
+        "TMP": "${workspaceFolder}\\.flutter_tmp"
+      }
+    }
+  ]
+}

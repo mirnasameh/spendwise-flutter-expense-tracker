@@ -223,4 +223,69 @@ void main() {
       expect(reloaded.totalBalance, 3500.00);
     });
   });
+
+  group('Phase 4 - Monthly & Category Budget Management', () {
+    test('Calculates overall and category budget progress accurately', () async {
+      final provider = TransactionProvider();
+      await provider.initialize();
+      final dec2026 = DateTime(2026, 12, 1);
+
+      await provider.saveBudget(month: dec2026, limitAmount: 1000.00);
+      await provider.saveBudget(
+        month: dec2026,
+        limitAmount: 300.00,
+        categoryId: 'exp_food',
+      );
+
+      await provider.addTransaction(
+        title: 'Groceries',
+        amount: 250.00,
+        type: TransactionType.expense,
+        categoryId: 'exp_food',
+        date: DateTime(2026, 12, 10),
+      );
+      await provider.addTransaction(
+        title: 'Rent',
+        amount: 600.00,
+        type: TransactionType.expense,
+        categoryId: 'exp_bills',
+        date: DateTime(2026, 12, 12),
+      );
+
+      final overall = provider.getOverallBudgetProgress(dec2026);
+      expect(overall, isNotNull);
+      expect(overall!.spent, 850.00);
+      expect(overall.remaining, 150.00);
+      expect(overall.percentage, 85);
+      expect(overall.isWarning, isTrue);
+      expect(overall.isExceeded, isFalse);
+
+      final catList = provider.getCategoryBudgetProgressList(dec2026);
+      expect(catList.length, 1);
+      expect(catList.first.spent, 250.00);
+      expect(catList.first.remaining, 50.00);
+      expect(catList.first.isWarning, isTrue);
+
+      // Exceed food budget
+      await provider.addTransaction(
+        title: 'Dinner Out',
+        amount: 80.00,
+        type: TransactionType.expense,
+        categoryId: 'exp_food',
+        date: DateTime(2026, 12, 15),
+      );
+
+      final updatedCat = provider.getCategoryBudgetProgressList(dec2026).first;
+      expect(updatedCat.spent, 330.00);
+      expect(updatedCat.remaining, -30.00);
+      expect(updatedCat.isExceeded, isTrue);
+
+      // Verify local persistence & delete
+      final reloaded = TransactionProvider();
+      await reloaded.initialize();
+      expect(reloaded.budgets.length, 2);
+      await reloaded.deleteBudget(updatedCat.budget.id);
+      expect(reloaded.budgets.length, 1);
+    });
+  });
 }

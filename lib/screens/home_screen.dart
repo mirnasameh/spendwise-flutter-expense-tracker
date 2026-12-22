@@ -123,6 +123,8 @@ class _HomeDashboardTab extends StatelessWidget {
         final monthEntries = provider.getExpenseDistribution(
           period: StatsPeriod.thisMonth,
         );
+        final currentMonthBudget =
+            provider.getOverallBudgetProgress(DateTime.now());
 
         return Scaffold(
           appBar: AppBar(
@@ -200,45 +202,137 @@ class _HomeDashboardTab extends StatelessWidget {
                   child: InkWell(
                     onTap: onOpenBudget,
                     borderRadius: BorderRadius.circular(AppConstants.radiusLG),
-                    child: const Padding(
-                      padding: EdgeInsets.all(AppConstants.paddingMD),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.track_changes_rounded,
-                            color: AppColors.primary,
-                            size: 28,
-                          ),
-                          SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppConstants.paddingMD),
+                      child: currentMonthBudget == null
+                          ? const Row(
                               children: [
-                                Text(
-                                  'No monthly budget set',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                    color: AppColors.textPrimary,
+                                Icon(
+                                  Icons.track_changes_rounded,
+                                  color: AppColors.primary,
+                                  size: 28,
+                                ),
+                                SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'No monthly budget set',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 15,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                      SizedBox(height: 2),
+                                      Text(
+                                        'Tap to set a spending limit and monitor your progress.',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                SizedBox(height: 2),
-                                Text(
-                                  'Tap to set a spending limit and monitor your progress.',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: AppColors.textSecondary,
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppColors.muted,
+                                ),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      AppConstants.formatMonthYear(
+                                        DateTime.now(),
+                                      ),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 15,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: currentMonthBudget.isExceeded
+                                            ? AppColors.expenseLight
+                                            : (currentMonthBudget.isWarning
+                                                ? AppColors.warningLight
+                                                : AppColors.incomeLight),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Text(
+                                        '${currentMonthBudget.percentage}% used',
+                                        style: TextStyle(
+                                          color: currentMonthBudget.isExceeded
+                                              ? AppColors.expense
+                                              : (currentMonthBudget.isWarning
+                                                  ? AppColors.warning
+                                                  : AppColors.income),
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: LinearProgressIndicator(
+                                    value: currentMonthBudget.clampedRatio,
+                                    minHeight: 9,
+                                    backgroundColor: AppColors.divider,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      currentMonthBudget.isExceeded
+                                          ? AppColors.expense
+                                          : (currentMonthBudget.isWarning
+                                              ? AppColors.warning
+                                              : AppColors.secondary),
+                                    ),
                                   ),
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Spent: ${AppConstants.formatCurrency(currentMonthBudget.spent)}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      currentMonthBudget.remaining < 0
+                                          ? 'Over by ${AppConstants.formatCurrency(currentMonthBudget.remaining.abs())}'
+                                          : 'Left: ${AppConstants.formatCurrency(currentMonthBudget.remaining)}',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: currentMonthBudget.remaining < 0
+                                            ? AppColors.expense
+                                            : AppColors.income,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: AppColors.muted,
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                 ),

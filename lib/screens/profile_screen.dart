@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/transaction_provider.dart';
+import '../services/firebase_auth_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_constants.dart';
 
-/// Profile and Settings screen with local session controls and quick navigation.
+/// Profile and Settings screen with account controls and quick navigation.
 class ProfileScreen extends StatelessWidget {
   final VoidCallback? onOpenBudgets;
 
@@ -20,7 +21,7 @@ class ProfileScreen extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: const Text('Sign Out'),
         content: const Text(
-          'Sign out of your local SpendWise session? Your saved local transactions and budgets will remain on this device.',
+          'Sign out of your SpendWise account? Your cloud data will remain in your account.',
         ),
         actions: [
           TextButton(
@@ -39,7 +40,9 @@ class ProfileScreen extends StatelessWidget {
     );
 
     if (confirmed != true || !context.mounted) return;
-    await context.read<TransactionProvider>().clearUserSession();
+    final transactionProvider = context.read<TransactionProvider>();
+    await FirebaseAuthService().signOut();
+    await transactionProvider.clearUserSession();
     if (!context.mounted) return;
     Navigator.of(context).pushNamedAndRemoveUntil(
       AppConstants.routeLogin,
@@ -111,8 +114,10 @@ class ProfileScreen extends StatelessWidget {
                             color: AppColors.incomeLight,
                             borderRadius: BorderRadius.circular(20),
                           ),
-                          child: const Text(
-                            'Local Storage Active',
+                          child: Text(
+                            session.isCloudUser
+                                ? 'Cloud Account Active'
+                                : 'Local Guest Profile',
                             style: TextStyle(
                               color: AppColors.income,
                               fontSize: 11,

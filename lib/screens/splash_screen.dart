@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 
+import '../services/firebase_auth_service.dart';
 import '../services/local_storage_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_constants.dart';
 
-/// Branded Splash Screen with subtle animation and session-based routing.
+/// Branded Splash Screen with subtle animation and account-aware routing.
 class SplashScreen extends StatefulWidget {
   final Duration splashDelay;
 
@@ -50,7 +52,9 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
 
     final session = results.first as LocalUserSession;
-    final targetRoute = session.isLoggedIn
+    final firebaseSignedIn = Firebase.apps.isNotEmpty &&
+        FirebaseAuthService().currentUser != null;
+    final targetRoute = firebaseSignedIn || session.isLoggedIn
         ? AppConstants.routeMain
         : AppConstants.routeLogin;
     Navigator.of(context).pushReplacementNamed(targetRoute);

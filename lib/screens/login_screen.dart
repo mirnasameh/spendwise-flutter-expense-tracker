@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/transaction_provider.dart';
+import '../services/firebase_auth_service.dart';
 import '../services/local_storage_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_constants.dart';
 
-/// UI-only Login Screen using a temporary local session (no backend/Firebase).
+/// Email/password sign-in screen with a local guest option.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -33,20 +34,26 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSubmitting = true);
-    final email = _emailController.text.trim();
-    final inferredName = _deriveNameFromEmail(email);
-
-    await context.read<TransactionProvider>().saveUserSession(
-          LocalUserSession(
-            name: inferredName,
-            email: email,
-            isLoggedIn: true,
-          ),
+    final transactionProvider = context.read<TransactionProvider>();
+    try {
+      final credential = await FirebaseAuthService().signIn(
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+      final user = credential.user;
+      if (user == null) throw StateError('Firebase returned no user.');
+      await transactionProvider.loadAuthenticatedUser(user);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed(AppConstants.routeMain);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(FirebaseAuthService.messageFor(error))),
         );
-
-    if (!mounted) return;
-    setState(() => _isSubmitting = false);
-    Navigator.of(context).pushReplacementNamed(AppConstants.routeMain);
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   Future<void> _continueAsGuest() async {
@@ -61,18 +68,6 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
     setState(() => _isSubmitting = false);
     Navigator.of(context).pushReplacementNamed(AppConstants.routeMain);
-  }
-
-  String _deriveNameFromEmail(String email) {
-    final localPart = email.split('@').first;
-    if (localPart.isEmpty) return 'SpendWise User';
-    final cleaned = localPart.replaceAll(RegExp(r'[._-]+'), ' ').trim();
-    if (cleaned.isEmpty) return 'SpendWise User';
-    return cleaned
-        .split(' ')
-        .where((part) => part.isNotEmpty)
-        .map((part) => part[0].toUpperCase() + part.substring(1))
-        .join(' ');
   }
 
   @override

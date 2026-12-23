@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsUserData(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/{collection}/{documentId} {
+      allow read, delete: if ownsUserData(userId)
+        && collection in ['transactions', 'budgets'];
+      allow create, update: if ownsUserData(userId)
+        && collection in ['transactions', 'budgets']
+        && request.resource.data.id == documentId;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

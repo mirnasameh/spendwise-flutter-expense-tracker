@@ -4,16 +4,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/app_constants.dart';
 
-/// Lightweight local user session model (UI-only auth before Firebase phase).
+/// Local guest session model and profile summary used by the UI.
 class LocalUserSession {
   final String name;
   final String email;
   final bool isLoggedIn;
+  final bool isCloudUser;
 
   const LocalUserSession({
     required this.name,
     required this.email,
     required this.isLoggedIn,
+    this.isCloudUser = false,
   });
 
   static const LocalUserSession empty = LocalUserSession(
@@ -27,6 +29,7 @@ class LocalUserSession {
       'name': name,
       'email': email,
       'isLoggedIn': isLoggedIn,
+      'isCloudUser': isCloudUser,
     };
   }
 
@@ -35,6 +38,7 @@ class LocalUserSession {
       name: (map['name'] as String?) ?? '',
       email: (map['email'] as String?) ?? '',
       isLoggedIn: (map['isLoggedIn'] as bool?) ?? false,
+      isCloudUser: (map['isCloudUser'] as bool?) ?? false,
     );
   }
 }

@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import '../models/budget_model.dart';
 import '../models/transaction_model.dart';
@@ -9,7 +11,7 @@ import '../services/transaction_service.dart';
 import '../utils/app_constants.dart';
 import '../widgets/expense_chart.dart';
 
-/// Central application state provider for transactions, budgets, alerts, and local session.
+/// Central application state provider for finance data and the active profile.
 class TransactionProvider extends ChangeNotifier {
   final TransactionService _transactionService;
   final BudgetService _budgetService;
@@ -80,7 +82,43 @@ class TransactionProvider extends ChangeNotifier {
 
   Future<void> initialize() async {
     if (_initialized) return;
+    if (Firebase.apps.isNotEmpty) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        await loadAuthenticatedUser(user);
+        return;
+      }
+    }
     await loadAll();
+  }
+
+  /// Loads only the signed-in user's cloud data.
+  Future<void> loadAuthenticatedUser(User user) async {
+    _isLoading = true;
+    _errorMessage = null;
+    _transactionService.userId = user.uid;
+    _budgetService.userId = user.uid;
+    _userSession = LocalUserSession(
+      name: user.displayName?.trim().isNotEmpty == true
+          ? user.displayName!.trim()
+          : (user.email?.split('@').first ?? 'SpendWise User'),
+      email: user.email ?? '',
+      isLoggedIn: true,
+      isCloudUser: true,
+    );
+    notifyListeners();
+    try {
+      _transactions = await _transactionService.getAllTransactions();
+      _budgets = await _budgetService.getAllBudgets();
+      _initialized = true;
+      await _evaluateAlertsForMonth(DateTime.now());
+    } catch (_) {
+      _errorMessage = 'Could not load your cloud data. Please try again.';
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   Future<void> loadAll() async {
@@ -352,6 +390,8 @@ class TransactionProvider extends ChangeNotifier {
   // Local Session Operations
 
   Future<void> saveUserSession(LocalUserSession session) async {
+    _transactionService.userId = null;
+    _budgetService.userId = null;
     await _storageService.saveUserSession(session);
     _userSession = session;
     notifyListeners();
@@ -360,6 +400,12 @@ class TransactionProvider extends ChangeNotifier {
   Future<void> clearUserSession() async {
     await _storageService.clearUserSession();
     _userSession = LocalUserSession.empty;
+    _transactionService.userId = null;
+    _budgetService.userId = null;
+    _transactions = [];
+    _budgets = [];
+    _alerts.clear();
+    _initialized = false;
     notifyListeners();
   }
 }

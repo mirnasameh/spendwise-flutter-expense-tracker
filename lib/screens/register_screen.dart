@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/transaction_provider.dart';
-import '../services/local_storage_service.dart';
+import '../services/firebase_auth_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_constants.dart';
 
-/// UI-only Registration Screen saving a temporary local session (no backend/Firebase).
+/// Creates an email/password Firebase account.
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -38,20 +38,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSubmitting = true);
-    await context.read<TransactionProvider>().saveUserSession(
-          LocalUserSession(
-            name: _nameController.text.trim(),
-            email: _emailController.text.trim(),
-            isLoggedIn: true,
-          ),
+    final transactionProvider = context.read<TransactionProvider>();
+    try {
+      final credential = await FirebaseAuthService().register(
+        name: _nameController.text,
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+      final user = credential.user;
+      if (user == null) throw StateError('Firebase returned no user.');
+      await transactionProvider.loadAuthenticatedUser(user);
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        AppConstants.routeMain,
+        (route) => false,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(FirebaseAuthService.messageFor(error))),
         );
-
-    if (!mounted) return;
-    setState(() => _isSubmitting = false);
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      AppConstants.routeMain,
-      (route) => false,
-    );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -77,7 +87,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Set up your local profile to track income, expenses, and monthly budgets.',
+                      'Create an account to save and sync your income, expenses, and monthly budgets.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 28),

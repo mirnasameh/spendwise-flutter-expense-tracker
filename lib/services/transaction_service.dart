@@ -2,6 +2,7 @@ import '../models/transaction_model.dart';
 import '../utils/app_constants.dart';
 import '../widgets/expense_chart.dart';
 import 'local_storage_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Time period filter options for financial statistics.
 enum StatsPeriod {
@@ -27,11 +28,25 @@ enum StatsPeriod {
 /// Handles transaction persistence and financial calculations.
 class TransactionService {
   final LocalStorageService _storage;
+  String? userId;
 
   TransactionService({LocalStorageService? storage})
       : _storage = storage ?? LocalStorageService();
 
   Future<List<TransactionModel>> getAllTransactions() async {
+    final uid = userId;
+    if (uid != null) {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('transactions')
+          .get();
+      final transactions = snapshot.docs
+          .map((doc) => TransactionModel.fromMap(doc.data()))
+          .toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+      return transactions;
+    }
     final rawList =
         await _storage.readJsonList(AppConstants.transactionsStorageKey);
     final transactions = rawList
@@ -44,6 +59,16 @@ class TransactionService {
   Future<List<TransactionModel>> addTransaction(
     TransactionModel transaction,
   ) async {
+    final uid = userId;
+    if (uid != null) {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('transactions')
+          .doc(transaction.id)
+          .set(transaction.toMap());
+      return getAllTransactions();
+    }
     final current = await getAllTransactions();
     current.add(transaction);
     current.sort((a, b) => b.date.compareTo(a.date));
@@ -54,6 +79,16 @@ class TransactionService {
   Future<List<TransactionModel>> updateTransaction(
     TransactionModel updated,
   ) async {
+    final uid = userId;
+    if (uid != null) {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('transactions')
+          .doc(updated.id)
+          .set(updated.toMap());
+      return getAllTransactions();
+    }
     final current = await getAllTransactions();
     final index = current.indexWhere((t) => t.id == updated.id);
     if (index != -1) {
@@ -65,6 +100,16 @@ class TransactionService {
   }
 
   Future<List<TransactionModel>> deleteTransaction(String id) async {
+    final uid = userId;
+    if (uid != null) {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('transactions')
+          .doc(id)
+          .delete();
+      return getAllTransactions();
+    }
     final current = await getAllTransactions();
     current.removeWhere((t) => t.id == id);
     await _persist(current);
@@ -72,6 +117,18 @@ class TransactionService {
   }
 
   Future<void> clearAllTransactions() async {
+    final uid = userId;
+    if (uid != null) {
+      final collection = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('transactions');
+      final snapshot = await collection.get();
+      for (final document in snapshot.docs) {
+        await document.reference.delete();
+      }
+      return;
+    }
     await _storage.removeKey(AppConstants.transactionsStorageKey);
   }
 

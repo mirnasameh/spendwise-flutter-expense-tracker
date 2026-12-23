@@ -9,7 +9,10 @@ A modern, clean, local-first personal finance mobile application built with **Fl
 - **Monthly & Category Budgets**: Set overall monthly spending limits and category-specific budgets, switch months, monitor usage via progress bars, and view visual warnings at 80% and 100%+.
 - **Charts & Statistics (`fl_chart`)**: Income vs. Expenses bar chart, Expense Distribution by category donut chart, 6-month Monthly Spending Trends line chart, Financial Summary (Net Cash Flow & Savings Rate), and Most Expensive Categories — filterable by **This Week**, **This Month**, **Last Month**, and **This Year**.
 - **In-App Spending Alerts**: Local threshold alerts at 80% warning and 100% exceeded for overall and category budgets, with persistent deduplication per budget/month/threshold.
-- **Local Persistence**: All transactions, budgets, alert keys, and temporary local user sessions are persisted via `SharedPreferences` behind `LocalStorageService` (zero Firebase/backend dependencies in this stage).
+- **Firebase Authentication**: Email/password registration and sign-in, with a local guest option.
+- **Cloud Firestore**: Signed-in users' transactions and budgets are stored under their Firebase user ID. Guest data remains local on the device.
+- **Firestore Security Rules**: Users can access only their own transaction and budget documents (`firestore.rules`).
+- **Local Persistence**: Guest data and spending-alert deduplication are persisted via `SharedPreferences` behind `LocalStorageService`.
 
 ## Project Structure
 
